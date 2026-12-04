@@ -60,7 +60,16 @@ label{display:block;font-size:14px;color:var(--mu);margin:10px 0 4px}
   <div id="msg" class="msg hide"></div>
   <div id="app"></div>
 </div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
+/* ====== SOZLAMA (faqat shu ikki joyni to'ldiring) ======
+   1) FIREBASE_CONFIG: Firebase konsolidan olingan ma'lumotlar
+   2) YASHIRIN_KALIT: o'zingiz o'ylab topgan uzun so'z (kamida 20 ta harf/raqam, nuqta va belgilarsiz)
+      Ma'lumotlaringiz shu nom ostida saqlanadi. Kalitni bilgan odam ularni ko'ra oladi.
+   Bo'sh qoldirsangiz demo rejim: ma'lumot faqat shu brauzerda saqlanadi. */
+var FIREBASE_CONFIG={apiKey:"",authDomain:"",databaseURL:"",projectId:"",appId:""};
+var YASHIRIN_KALIT="";
 (function(){
 var app=document.getElementById('app'),msg=document.getElementById('msg');
 var projects=[],cur=null,mode='list',col=null,loaded=false,confirmDel=null;
@@ -159,9 +168,27 @@ function renderDetail(p){
 document.getElementById('newBtn').onclick=function(){mode='new';render()};
 render();
 
-var KEY='loyihalar_rejasi_v1';
-projects=(function(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}})();
-loaded=true;render();
+var KEY='loyihalar_rejasi_v1',cfg=FIREBASE_CONFIG,sk=(YASHIRIN_KALIT||'').trim(),live=false;
+if(cfg.databaseURL&&window.firebase&&sk.length>=20&&/^[A-Za-z0-9_-]+$/.test(sk)){
+  try{
+    firebase.initializeApp(cfg);
+    var r=firebase.database().ref(sk+'/projects');
+    col={add:function(d){return r.push(d)},doc:function(id){return{update:function(d){return r.child(id).update(d)},delete:function(){return r.child(id).remove()}}}};
+    live=true;loaded=false;render();
+    r.on('value',function(sn){
+      var a=[];sn.forEach(function(c){var o=c.val();o.id=c.key;a.push(o)});
+      a.sort(function(x,y){return y.created-x.created});
+      projects=a;loaded=true;note('');
+      if(mode!=='new')render()},
+    function(){loaded=true;note('Ma\u2019lumotlarni o\u2018qib bo\u2018lmadi. Rules va databaseURL ni tekshiring.');render()});
+  }catch(e){live=false;note('Firebase ulanishida xatolik: '+e.message)}
+}
+if(!live){
+  projects=(function(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}})();
+  loaded=true;render();
+  if(cfg.databaseURL&&!(sk.length>=20&&/^[A-Za-z0-9_-]+$/.test(sk)))note('YASHIRIN_KALIT kamida 20 ta harf/raqamdan iborat bo\u2018lishi kerak. Hozir demo rejim.');
+  else if(!cfg.databaseURL)note('Demo rejim: ma\u2019lumot faqat shu brauzerda saqlanadi (Firebase sozlanmagan).');
+}
 })();
 </script>
 </body>
