@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Loyihalar rejasi</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1f2430;--mu:#6b7280;--bd:#e3e1da;--ac:#2f6fed;--ok:#1f9d63;--wn:#d98a1c;--tr:#e8e6df;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171c;--card:#1e2128;--tx:#e8eaf0;--mu:#9aa1ae;--bd:#2d313a;--ac:#6b9bff;--ok:#3cc283;--wn:#e8a640;--tr:#2d313a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15171c;--card:#1e2128;--tx:#e8eaf0;--mu:#9aa1ae;--bd:#2d313a;--ac:#6b9bff;--ok:#3cc283;--wn:#e8a640;--tr:#2d313a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:24px;margin:0}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.sub{color:var(--mu);font-size:14px}
+button{font:inherit;cursor:pointer;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:8px 14px;border-radius:10px}
+button.p{background:var(--ac);border-color:var(--ac);color:#fff}
+button.d{color:#d64545}
+button:hover{filter:brightness(.96)}
+input,textarea{font:inherit;width:100%;padding:9px 11px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
+textarea{resize:vertical;min-height:90px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 14px}
+.stat b{display:block;font-size:22px}
+.stat span{font-size:13px;color:var(--mu)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.proj{cursor:pointer;margin:0}
+.proj:hover{border-color:var(--ac)}
+.proj h3{margin:0 0 4px;font-size:17px}
+.proj p{margin:0 0 10px;color:var(--mu);font-size:14px;min-height:20px}
+.bar{height:10px;background:var(--tr);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--wn);border-radius:99px;transition:width .3s}
+.bar i.full{background:var(--ok)}
+.row{display:flex;justify-content:space-between;font-size:13px;color:var(--mu);margin-top:6px}
+.task{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--bd)}
+.task:last-child{border:0}
+.task input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--ok)}
+.task span{flex:1;word-break:break-word}
+.task.done span{text-decoration:line-through;color:var(--mu)}
+.task button{padding:2px 9px;border:0;background:none;color:var(--mu)}
+.big{font-size:40px;font-weight:700}
+.top{display:flex;align-items:center;gap:16px;margin:10px 0 14px}
+.top .bar{flex:1;height:14px}
+.add{display:flex;gap:8px;margin-top:12px}
+.msg{padding:10px 14px;border-radius:10px;background:var(--tr);font-size:14px;margin-bottom:14px}
+.empty{text-align:center;color:var(--mu);padding:40px 10px}
+label{display:block;font-size:14px;color:var(--mu);margin:10px 0 4px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>📋 Loyihalar rejasi</h1><div class="sub">Rejalashtir, belgilab bor, foizini kuzat</div></div>
+    <button class="p" id="newBtn">+ Yangi loyiha</button>
+  </header>
+  <div id="msg" class="msg hide"></div>
+  <div id="app"></div>
+</div>
+<script>
+(function(){
+var app=document.getElementById('app'),msg=document.getElementById('msg');
+var projects=[],cur=null,mode='list',col=null,loaded=false,confirmDel=null;
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function note(t){msg.textContent=t;msg.classList.toggle('hide',!t)}
+function pct(p){var t=p.tasks||[];return t.length?Math.round(t.filter(function(x){return x.done}).length/t.length*100):0}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(projects))}catch(e){note('Brauzer xotirasiga saqlab bo\u2018lmadi.')}}
+function uid(){return Math.random().toString(36).slice(2,9)}
+function bar(v){var b=el('div','bar'),i=el('i',v===100?'full':'');i.style.width=v+'%';b.appendChild(i);return b}
+
+function save(p,tasks){
+  p.tasks=tasks;render();
+  if(!col){persist();return}
+  col.doc(p.id).update({tasks:tasks}).catch(function(){note('Saqlashda xatolik. Qayta urinib ko\u2018ring.')});
+}
+
+function render(){
+  app.textContent='';
+  if(mode==='new')return renderNew();
+  var p=projects.find(function(x){return x.id===cur});
+  if(mode==='detail'&&p)return renderDetail(p);
+  mode='list';renderList();
+}
+
+function renderList(){
+  var all=0,done=0,fin=0;
+  projects.forEach(function(p){var t=p.tasks||[];all+=t.length;done+=t.filter(function(x){return x.done}).length;if(t.length&&pct(p)===100)fin++});
+  var st=el('div','stats');
+  [[projects.length,'Loyihalar'],[fin,'Tugagan'],[all?Math.round(done/all*100)+'%':'0%','Umumiy progress']].forEach(function(s){
+    var d=el('div','stat');d.appendChild(el('b',null,s[0]));d.appendChild(el('span',null,s[1]));st.appendChild(d)});
+  app.appendChild(st);
+  if(!projects.length){app.appendChild(el('div','empty',loaded?'Hali loyiha yo\u2018q. \u201C+ Yangi loyiha\u201D tugmasini bosing.':'Yuklanmoqda\u2026'));return}
+  var g=el('div','grid');
+  projects.forEach(function(p){
+    var c=el('div','card proj'),v=pct(p),n=(p.tasks||[]).length;
+    c.appendChild(el('h3',null,p.name));
+    c.appendChild(el('p',null,p.desc||''));
+    c.appendChild(bar(v));
+    var r=el('div','row');r.appendChild(el('span',null,(p.tasks||[]).filter(function(x){return x.done}).length+' / '+n+' ish'));r.appendChild(el('b',null,v+'%'));
+    c.appendChild(r);
+    c.onclick=function(){cur=p.id;mode='detail';confirmDel=null;render()};
+    g.appendChild(c)});
+  app.appendChild(g);
+}
+
+function renderNew(){
+  var c=el('div','card');
+  c.appendChild(el('h3',null,'Yangi loyihani rejalashtirish'));
+  var n=el('input');n.placeholder='Loyiha nomi';
+  var d=el('input');d.placeholder='Qisqa tavsif (ixtiyoriy)';
+  var t=el('textarea');t.placeholder='Ishlar ro\u2018yxati \u2014 har bir qatorga bitta ish\nMasalan:\nTalablarni yozish\nDizayn\nKod yozish\nTest';
+  var l1=el('label',null,'Nomi'),l2=el('label',null,'Tavsif'),l3=el('label',null,'Ishlar (har qatorda bittadan)');
+  var b=el('div','add'),ok=el('button','p','Saqlash'),no=el('button',null,'Bekor qilish');
+  ok.onclick=function(){
+    var name=n.value.trim();if(!name){n.focus();return}
+    var tasks=t.value.split('\n').map(function(s){return s.trim()}).filter(Boolean).map(function(s){return{id:uid(),text:s,done:false}});
+    var data={name:name,desc:d.value.trim(),tasks:tasks,created:Date.now()};
+    if(col){col.add(data).catch(function(){note('Saqlashda xatolik.')})}
+    else{data.id=uid();projects.unshift(data);persist()}
+    mode='list';render()};
+  no.onclick=function(){mode='list';render()};
+  b.appendChild(ok);b.appendChild(no);
+  [l1,n,l2,d,l3,t,b].forEach(function(x){c.appendChild(x)});
+  app.appendChild(c);n.focus();
+}
+
+function renderDetail(p){
+  var back=el('button',null,'\u2190 Orqaga');back.onclick=function(){mode='list';render()};
+  app.appendChild(back);
+  var c=el('div','card');c.style.marginTop='12px';
+  c.appendChild(el('h2',null,p.name));c.style.paddingTop='12px';
+  if(p.desc)c.appendChild(el('div','sub',p.desc));
+  var v=pct(p),top=el('div','top');top.appendChild(el('div','big',v+'%'));top.appendChild(bar(v));c.appendChild(top);
+  var tasks=p.tasks||[];
+  if(!tasks.length)c.appendChild(el('div','empty','Hali ish qo\u2018shilmagan.'));
+  tasks.forEach(function(k){
+    var r=el('div','task'+(k.done?' done':'')),cb=el('input');cb.type='checkbox';cb.checked=!!k.done;
+    cb.onchange=function(){save(p,tasks.map(function(x){return x.id===k.id?{id:x.id,text:x.text,done:cb.checked}:x}))};
+    var del=el('button',null,'\u2715');del.title='O\u2018chirish';
+    del.onclick=function(){save(p,tasks.filter(function(x){return x.id!==k.id}))};
+    r.appendChild(cb);r.appendChild(el('span',null,k.text));r.appendChild(del);c.appendChild(r)});
+  var a=el('div','add'),inp=el('input');inp.placeholder='Yangi ish qo\u2018shish\u2026';
+  var ab=el('button','p','Qo\u2018shish');
+  function add(){var s=inp.value.trim();if(!s)return;save(p,tasks.concat([{id:uid(),text:s,done:false}]))}
+  ab.onclick=add;inp.onkeydown=function(e){if(e.key==='Enter')add()};
+  a.appendChild(inp);a.appendChild(ab);c.appendChild(a);
+  var dl=el('button','d',confirmDel===p.id?'Aniq o\u2018chirilsinmi? Yana bosing':'Loyihani o\u2018chirish');dl.style.marginTop='18px';
+  dl.onclick=function(){
+    if(confirmDel!==p.id){confirmDel=p.id;render();return}
+    if(col)col.doc(p.id).delete().catch(function(){note('O\u2018chirishda xatolik.')});
+    else{projects=projects.filter(function(x){return x.id!==p.id});persist()}
+    confirmDel=null;mode='list';render()};
+  c.appendChild(dl);app.appendChild(c);
+}
+
+document.getElementById('newBtn').onclick=function(){mode='new';render()};
+render();
+
+var KEY='loyihalar_rejasi_v1';
+projects=(function(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}})();
+loaded=true;render();
+})();
+</script>
+</body>
+</html>
