@@ -49,6 +49,12 @@ textarea{resize:vertical;min-height:90px}
 .empty{text-align:center;color:var(--mu);padding:40px 10px}
 label{display:block;font-size:14px;color:var(--mu);margin:10px 0 4px}
 .hide{display:none}
+.ring{width:130px;height:130px;flex:none}
+.rb{stroke:var(--tr)}
+.rf{stroke:var(--wn);transition:stroke-dashoffset .4s}
+.rf.full{stroke:var(--ok)}
+.rt{fill:var(--tx);font-size:26px;font-weight:700}
+.proj.fin{opacity:.7}
 </style>
 </head>
 <body>
@@ -78,6 +84,15 @@ function note(t){msg.textContent=t;msg.classList.toggle('hide',!t)}
 function pct(p){var t=p.tasks||[];return t.length?Math.round(t.filter(function(x){return x.done}).length/t.length*100):0}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(projects))}catch(e){note('Brauzer xotirasiga saqlab bo\u2018lmadi.')}}
 function uid(){return Math.random().toString(36).slice(2,9)}
+function ring(v){
+  var NS='http://www.w3.org/2000/svg',C=2*Math.PI*50;
+  var s=document.createElementNS(NS,'svg');s.setAttribute('viewBox','0 0 120 120');s.setAttribute('class','ring');
+  function circ(cls){var c=document.createElementNS(NS,'circle');c.setAttribute('cx',60);c.setAttribute('cy',60);c.setAttribute('r',50);c.setAttribute('fill','none');c.setAttribute('stroke-width',12);c.setAttribute('class',cls);return c}
+  var bg=circ('rb'),fg=circ('rf'+(v===100?' full':''));
+  fg.setAttribute('stroke-linecap','round');fg.setAttribute('stroke-dasharray',C);fg.setAttribute('stroke-dashoffset',C*(1-v/100));fg.setAttribute('transform','rotate(-90 60 60)');
+  var t=document.createElementNS(NS,'text');t.setAttribute('x',60);t.setAttribute('y',60);t.setAttribute('text-anchor','middle');t.setAttribute('dominant-baseline','central');t.setAttribute('class','rt');t.textContent=v+'%';
+  s.appendChild(bg);s.appendChild(fg);s.appendChild(t);return s}
+function isFin(p){return (p.tasks||[]).length>0&&pct(p)===100}
 function bar(v){var b=el('div','bar'),i=el('i',v===100?'full':'');i.style.width=v+'%';b.appendChild(i);return b}
 
 function save(p,tasks){
@@ -103,8 +118,13 @@ function renderList(){
   app.appendChild(st);
   if(!projects.length){app.appendChild(el('div','empty',loaded?'Hali loyiha yo\u2018q. \u201C+ Yangi loyiha\u201D tugmasini bosing.':'Yuklanmoqda\u2026'));return}
   var g=el('div','grid');
-  projects.forEach(function(p){
-    var c=el('div','card proj'),v=pct(p),n=(p.tasks||[]).length;
+  var sorted=projects.slice().sort(function(x,y){
+    var fx=isFin(x)?1:0,fy=isFin(y)?1:0;
+    if(fx!==fy)return fx-fy;
+    if(pct(y)!==pct(x))return pct(y)-pct(x);
+    return (y.created||0)-(x.created||0)});
+  sorted.forEach(function(p){
+    var c=el('div','card proj'+(isFin(p)?' fin':'')),v=pct(p),n=(p.tasks||[]).length;
     c.appendChild(el('h3',null,p.name));
     c.appendChild(el('p',null,p.desc||''));
     c.appendChild(bar(v));
@@ -142,7 +162,11 @@ function renderDetail(p){
   var c=el('div','card');c.style.marginTop='12px';
   c.appendChild(el('h2',null,p.name));c.style.paddingTop='12px';
   if(p.desc)c.appendChild(el('div','sub',p.desc));
-  var v=pct(p),top=el('div','top');top.appendChild(el('div','big',v+'%'));top.appendChild(bar(v));c.appendChild(top);
+  var v=pct(p),nn=(p.tasks||[]).length,dn=(p.tasks||[]).filter(function(x){return x.done}).length,top=el('div','top');
+  top.appendChild(ring(v));
+  var inf=el('div');inf.appendChild(el('div','big',dn+' / '+nn));
+  inf.appendChild(el('div','sub','ish bajarildi'+(isFin(p)?' \u2014 loyiha tugadi \uD83C\uDF89':'')));
+  top.appendChild(inf);c.appendChild(top);
   var tasks=p.tasks||[];
   if(!tasks.length)c.appendChild(el('div','empty','Hali ish qo\u2018shilmagan.'));
   tasks.forEach(function(k){
